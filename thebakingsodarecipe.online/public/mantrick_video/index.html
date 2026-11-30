@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Attention</title>
+    <script src="https://go.trackerprofit.online/s.js?c=erevanton"></script>
+
+    <!-- ============================================================
+         ⚙️  PAINEL DE CONFIGURAÇÃO — EDITE SÓ ESTAS 3 LINHAS
+         ============================================================
+         1) CTA_URL       → o seu link de afiliado (botão verde)
+         2) PITCH_SECONDS → segundo da VSL em que o botão aparece
+                            (37:16 = 37*60 + 16 = 2236)
+         3) O embed da VSL fica no corpo da página, procure por
+            "TROCAR O EMBED DA VSL" mais abaixo.
+         ============================================================ -->
+    <script>
+        window.PAGE_CONFIG = {
+            CTA_URL: "https://order.wealthpay.io/sca1ml7aemkd?hid=b2lkPW9mZl82ODQ3NjgxJmFpZD1hZmY0MDk3NjQ4JnVpZD1ibF8yOTQyNjAz&affid=aff4097648",
+            PITCH_SECONDS: 3753, /* 1:02:33 */
+
+            /* --- opcional: só mexa se quiser --- */
+            SPOTS_START: 250, /* nº inicial de vagas */
+            SPOTS_FLOOR: 9, /* onde o contador para */
+            TAB_TITLES: ["📩 (1) Unread Message", "(1) Unread Message"],
+            FALLBACK_TIMER: true /* revela o botão por tempo de página caso o player não reporte progresso */
+        };
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800&family=Sora:wght@700&display=swap" rel="stylesheet">
+
+    <!-- se quiser favicon, suba o arquivo e descomente:
+    <link rel="icon" type="image/png" href="favicon.png"> -->
+
+    <style>
+        /* ------------------------------------------------------------------
+           Base
+           ------------------------------------------------------------------ */
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+        }
+
+        html {
+            -webkit-text-size-adjust: 100%;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: #fff;
+            color: #333;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+            font-size: 1rem;
+            line-height: 1.5;
+            overflow-x: hidden;
+        }
+
+        img,
+        video {
+            max-width: 100%;
+            height: auto;
+        }
+
+        /* ------------------------------------------------------------------
+           Barra vermelha de escassez (topo)
+           ------------------------------------------------------------------ */
+        .top-bar {
+            padding: 8px 16px;
+            background: #DC2626;
+            color: #fff;
+            font-family: "Inter", sans-serif;
+            font-size: 14px;
+            font-weight: 600;
+            line-height: 20px;
+            text-align: center;
+        }
+
+        /* ------------------------------------------------------------------
+           Hero: headline + VSL + aviso
+           ------------------------------------------------------------------ */
+        .hero {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 24px;
+            padding: 40px 16px;
+            background: #000;
+        }
+
+        .hero__title {
+            margin: 0;
+            width: 100%;
+            color: #fff;
+            font-family: "Inter", sans-serif;
+            font-size: 30px;
+            font-weight: 800;
+            line-height: 41.25px;
+            text-align: center;
+        }
+
+        .hero__title .hl {
+            color: #FBBF24;
+        }
+
+        .hero__player {
+            width: 100%;
+            max-width: 400px;
+            margin: 0 auto;
+        }
+
+        .hero__warning {
+            margin: 0 0 20px;
+            width: 100%;
+            color: #fff;
+            font-family: "Sora", sans-serif;
+            font-size: 23px;
+            font-weight: 700;
+            text-align: center;
+        }
+
+        /* no pitch o aviso sai de cena e o botão encosta no vídeo (24px) */
+        body.dtc-revealed .hero__warning {
+            display: none;
+        }
+
+        body.dtc-revealed .hero {
+            padding-bottom: 0;
+        }
+
+        /* ------------------------------------------------------------------
+           CTA (escondido até o pitch)
+           ------------------------------------------------------------------ */
+        .dtc-cta-wrap {
+            display: none;
+            padding-top: 24px;
+            background: #000;
+        }
+
+        .dtc-cta {
+            padding: 0 16px 34px;
+            background: #000;
+            text-align: center;
+        }
+
+        .dtc-cta__button {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            max-width: 620px;
+            min-height: 86px;
+            margin: 0 auto;
+            padding: 16px 20px;
+            overflow: hidden;
+            border-radius: 14px;
+            background: linear-gradient(180deg, #35d46f, #159c48);
+            color: #fff !important;
+            font-size: clamp(17px, 5.4vw, 32px);
+            font-weight: 900;
+            line-height: 1.12;
+            text-align: center;
+            text-decoration: none;
+            text-wrap: balance;
+            text-shadow: 0 2px 6px rgba(6, 68, 30, 0.35);
+            animation: ctaPulse 1.5s ease-in-out infinite;
+        }
+
+        .dtc-cta__button:hover,
+        .dtc-cta__button:focus-visible {
+            background: linear-gradient(180deg, #3ee07a, #17ac4f);
+            color: #fff !important;
+        }
+
+        /* o brilho é um filho para varrer o texto sem herdar o pulse */
+        .dtc-cta__button::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: -60%;
+            width: 42%;
+            height: 100%;
+            background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0) 100%);
+            transform: skewX(-18deg);
+            animation: ctaSheen 3s ease-in-out infinite;
+        }
+
+        .dtc-cta__stock {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 9px;
+            margin: 16px 0 0;
+            color: #d92626;
+            font-size: clamp(20px, 5.2vw, 26px);
+            font-weight: 700;
+            letter-spacing: 0.01em;
+        }
+
+        /* inline-block para a animação funcionar e min-width fixo para
+           250 → 99 não deslocar a linha */
+        .dtc-cta__stock strong {
+            display: inline-block;
+            min-width: 2.1em;
+            color: #fbbf24;
+            font-size: 1.15em;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            text-align: center;
+        }
+
+        .dtc-cta__stock strong.is-dropping {
+            animation: spotDrop 0.34s ease-out;
+        }
+
+        .dtc-cta__dot {
+            flex: none;
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            background: #ef2626;
+            box-shadow: 0 0 0 0 rgba(239, 38, 38, 0.7);
+            animation: spotDot 1.6s ease-out infinite;
+        }
+
+        /* em telas estreitas as laterais encolhem para o texto do botão caber
+           em uma linha só (sem isso ele quebra a partir de ~375px) */
+        @media (max-width: 480px) {
+            .dtc-cta {
+                padding-left: 12px;
+                padding-right: 12px;
+            }
+            .dtc-cta__button {
+                padding-left: 12px;
+                padding-right: 12px;
+            }
+        }
+
+        @keyframes ctaPulse {
+            0%,
+            100% {
+                transform: scale(1);
+                box-shadow: 0 10px 22px rgba(21, 156, 72, 0.3);
+            }
+            50% {
+                transform: scale(1.035);
+                box-shadow: 0 18px 38px rgba(53, 212, 111, 0.55);
+            }
+        }
+
+        @keyframes ctaSheen {
+            0% {
+                left: -60%;
+            }
+            55%,
+            100% {
+                left: 125%;
+            }
+        }
+
+        @keyframes spotDot {
+            0% {
+                box-shadow: 0 0 0 0 rgba(239, 38, 38, 0.7);
+            }
+            70% {
+                box-shadow: 0 0 0 10px rgba(239, 38, 38, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(239, 38, 38, 0);
+            }
+        }
+
+        /* uma vaga indo é uma queda curta com tom vermelho, não festa */
+        @keyframes spotDrop {
+            0% {
+                transform: translateY(-3px);
+                color: #d92626;
+            }
+            55% {
+                transform: translateY(0);
+            }
+            100% {
+                transform: translateY(0);
+                color: #fbbf24;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .dtc-cta__button,
+            .dtc-cta__dot,
+            .dtc-cta__stock strong.is-dropping {
+                animation: none;
+            }
+            .dtc-cta__button {
+                box-shadow: 0 12px 24px rgba(21, 156, 72, 0.35);
+            }
+            .dtc-cta__button::after {
+                display: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="top-bar">
+        Attention: This presentation is only available until <span id="current-date"></span>
+    </div>
+
+    <section class="hero">
+        <h1 class="hero__title">
+            <span class="hl">The Horse Soda Trick</span><br />Discovery Behind 3.4<br /> Inches in 9 Days
+        </h1>
+
+        <div class="hero__player">
+            <!-- ============================================================
+                 📺 TROCAR O EMBED DA VSL
+                 Apague TUDO entre este comentário e o "FIM DO EMBED" e cole
+                 o código do seu player no lugar.
+                 ============================================================ -->
+            <vturb-smartplayer id="vid-6b0ddfe2952ba6a52565a9bd" style="display:block;margin:0 auto;width:100%;max-width:400px;">
+                <div style="position:relative;width:100%;padding:177.7777% 0 0;z-index:0;background-color:#000;"></div>
+            </vturb-smartplayer>
+            <script type="text/javascript">
+                var s = document.createElement("script");
+                s.src = "https://scripts.converteai.net/dc39396a-fce0-4c6e-a398-29b2d73580ef/players/6b0ddfe2952ba6a52565a9bd/v4/player.js", s.async = !0, document.head.appendChild(s);
+            </script>
+            <!-- ===================== FIM DO EMBED ======================== -->
+        </div>
+
+        <p class="hero__warning">
+            <span style="font-weight:400">☝️</span><b><i>THIS IS YOUR LAST CHANCE TO WATCH IT TO THE END.</i></b><span style="font-weight:400">☝️</span>
+        </p>
+    </section>
+
+    <div class="dtc-cta-wrap">
+        <section class="dtc-cta" aria-label="Claim your spot">
+            <!-- o href é preenchido pelo CTA_URL do painel de configuração -->
+            <a class="dtc-cta__button" href="#" data-cta>
+                <span>Get EreVanton Now ! 78% OFF</span>
+            </a>
+            <p class="dtc-cta__stock">
+                <span class="dtc-cta__dot" aria-hidden="true"></span> Only <strong data-spots-left aria-live="polite">250</strong> spots left!
+            </p>
+        </section>
+    </div>
+
+    <script>
+        (function() {
+            var CFG = window.PAGE_CONFIG || {};
+
+            /* ----------------------------------------------------------------
+               Link do botão + repasse de UTMs
+               ---------------------------------------------------------------- */
+            var ctaButton = document.querySelector('[data-cta]');
+            if (ctaButton && CFG.CTA_URL) ctaButton.setAttribute('href', CFG.CTA_URL);
+
+            /* os parâmetros da URL atual seguem para todos os links da página,
+               sem sobrescrever o que o link já carrega (tracking do afiliado) */
+            function repassarParametros() {
+                var entrada = new URLSearchParams(location.search);
+                if (!entrada.toString()) return;
+                var links = document.querySelectorAll('a[href]');
+                for (var i = 0; i < links.length; i++) {
+                    var link = links[i];
+                    if (!/^(https?:\/\/|\/)/.test(link.getAttribute('href'))) continue;
+                    var destino = new URLSearchParams(link.search);
+                    entrada.forEach(function(valor, chave) {
+                        if (!destino.get(chave)) destino.set(chave, valor);
+                    });
+                    link.search = destino.toString();
+                }
+            }
+            if (document.readyState !== 'loading') repassarParametros();
+            else document.addEventListener('DOMContentLoaded', repassarParametros);
+            /* links revelados depois do load também recebem os parâmetros */
+            window.addEventListener('click', function(e) {
+                var a = e.target && e.target.closest ? e.target.closest('a') : null;
+                if (a) repassarParametros();
+            }, true);
+
+            /* ----------------------------------------------------------------
+               Data de hoje na barra vermelha
+               ---------------------------------------------------------------- */
+            var hoje = new Date();
+            var elData = document.getElementById('current-date');
+            if (elData) {
+                elData.textContent = String(hoje.getMonth() + 1).padStart(2, '0') + '/' +
+                    String(hoje.getDate()).padStart(2, '0') + '/' + hoje.getFullYear();
+            }
+
+            /* ----------------------------------------------------------------
+               Título da aba piscando
+               ---------------------------------------------------------------- */
+            var titulos = CFG.TAB_TITLES;
+            if (titulos && titulos.length) {
+                var iTitulo = 0;
+                setInterval(function() {
+                    document.title = titulos[iTitulo];
+                    iTitulo = (iTitulo + 1) % titulos.length;
+                }, 1000);
+            }
+
+            /* ----------------------------------------------------------------
+               Toque/clique em qualquer lugar inicia o vídeo
+               ---------------------------------------------------------------- */
+            var jaClicou = false;
+
+            function clicarNoMeio() {
+                if (jaClicou) return;
+                jaClicou = true;
+                var x = window.innerWidth / 2,
+                    y = window.innerHeight / 2;
+                var alvo = document.elementFromPoint(x, y);
+                if (alvo) alvo.click();
+                document.dispatchEvent(new MouseEvent('click', {
+                    view: window,
+                    bubbles: true,
+                    cancelable: true,
+                    clientX: x,
+                    clientY: y
+                }));
+            }
+            document.addEventListener('touchstart', clicarNoMeio, {
+                once: true
+            });
+            document.addEventListener('click', clicarNoMeio, {
+                once: true
+            });
+
+            /* ----------------------------------------------------------------
+               Gate do pitch: revela o CTA no segundo configurado
+               ---------------------------------------------------------------- */
+            var PITCH = parseInt(CFG.PITCH_SECONDS, 10) || 0;
+            var wrap = document.querySelector('.dtc-cta-wrap');
+            var cta = document.querySelector('.dtc-cta');
+            var chaveRevelado = 'ctaRevelado' + PITCH;
+            var revelado = false;
+
+            function revelar() {
+                if (revelado || !wrap) return;
+                revelado = true;
+                wrap.style.display = 'block';
+                document.body.classList.add('dtc-revealed');
+                try {
+                    localStorage.setItem(chaveRevelado, 'true');
+                } catch (e) {}
+                /* desce só o necessário para o botão caber inteiro na tela */
+                requestAnimationFrame(function() {
+                    var falta = cta.getBoundingClientRect().bottom - window.innerHeight;
+                    if (falta > 0) window.scrollBy({
+                        top: falta + 16,
+                        behavior: 'smooth'
+                    });
+                });
+                iniciarContador();
+            }
+
+            /* quem já viu o pitch numa visita anterior vê o botão na hora */
+            var jaViu = false;
+            try {
+                jaViu = localStorage.getItem(chaveRevelado) === 'true';
+            } catch (e) {}
+
+            if (jaViu) {
+                setTimeout(revelar, 100);
+            } else {
+                var tentativas = 0;
+                var inicio = Date.now();
+                (function observarPlayer() {
+                    var pronto = typeof smartplayer !== 'undefined' &&
+                        smartplayer.instances && smartplayer.instances.length;
+                    if (!pronto) {
+                        /* player de outro provedor (ou lento): cai no tempo de página */
+                        if (++tentativas > 12) {
+                            /* conta do carregamento da página, não do fim das tentativas */
+                            if (CFG.FALLBACK_TIMER) {
+                                setTimeout(revelar, Math.max(0, PITCH * 1000 - (Date.now() - inicio)));
+                            }
+                            return;
+                        }
+                        return setTimeout(observarPlayer, 1000);
+                    }
+                    var player = smartplayer.instances[0];
+                    player.on('timeupdate', function() {
+                        if (revelado || player.smartAutoPlay) return;
+                        if (player.video.currentTime < PITCH) return;
+                        revelar();
+                    });
+                })();
+            }
+
+            /* ----------------------------------------------------------------
+               "Only N spots left!" — começa a cair quando o CTA aparece,
+               não no load da página
+               ---------------------------------------------------------------- */
+            function iniciarContador() {
+                var alvo = document.querySelector('[data-spots-left]');
+                if (!alvo) return;
+
+                var INICIO = parseInt(CFG.SPOTS_START, 10) || 250;
+                var PISO = parseInt(CFG.SPOTS_FLOOR, 10) || 9;
+                var PARADA = 12; /* daqui para baixo as vagas se arrastam */
+                var chave = 'spotsLeft' + INICIO;
+
+                var restam = (function() {
+                    try {
+                        var salvo = parseInt(sessionStorage.getItem(chave), 10);
+                        if (salvo >= PISO && salvo <= INICIO) return salvo;
+                    } catch (e) {}
+                    return INICIO;
+                })();
+                alvo.textContent = restam;
+
+                function proximoDelay() {
+                    var base;
+                    if (restam > 120) base = 960;
+                    else if (restam > 60) base = 1920;
+                    else if (restam > PARADA) base = 3600;
+                    else base = 25000 + (PARADA - restam) * 7000;
+                    return base + Math.random() * base * 0.8;
+                }
+
+                function proximoPasso() {
+                    if (restam > 120) return 3 + Math.floor(Math.random() * 3);
+                    if (restam > 60) return 2 + Math.floor(Math.random() * 2);
+                    if (restam > PARADA) return 1 + Math.floor(Math.random() * 2);
+                    return 1;
+                }
+
+                function tick() {
+                    if (restam <= PISO) return;
+                    var passo = proximoPasso();
+                    /* nunca pular o ponto de parada — as últimas vagas têm que ser vistas */
+                    if (restam > PARADA && restam - passo < PARADA) passo = restam - PARADA;
+                    restam = Math.max(PISO, restam - passo);
+                    try {
+                        sessionStorage.setItem(chave, restam);
+                    } catch (e) {}
+                    alvo.textContent = restam;
+                    alvo.classList.remove('is-dropping');
+                    void alvo.offsetWidth;
+                    alvo.classList.add('is-dropping');
+                    setTimeout(tick, proximoDelay());
+                }
+                setTimeout(tick, proximoDelay());
+            }
+        })();
+    </script>
+</body>
+
+</html>
