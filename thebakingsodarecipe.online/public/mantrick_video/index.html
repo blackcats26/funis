@@ -468,6 +468,7 @@
                 jaViu = localStorage.getItem(chaveRevelado) === 'true';
             } catch (e) {}
 
+            if (/[?&](preview|show)=1/.test(location.search)) jaViu = true; /* ?preview=1 mostra o botão na hora */
             if (jaViu) {
                 setTimeout(revelar, 100);
             } else {
