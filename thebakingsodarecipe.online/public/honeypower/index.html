@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>HoneyPower</title>
+  <link rel="icon" href="https://usegummyhoneypower.us/funnelc/images/honeypower-2.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;900&family=Roboto:wght@400;700&display=swap">
+  <link rel="dns-prefetch" href="https://scripts.converteai.net">
+  <link rel="dns-prefetch" href="https://images.converteai.net">
+  <!-- Profit Leads tracker -->
+  <script src="https://go.trackerprofit.online/s.js?c=honeypower"></script>
+  <script src="https://www.jvzoo.com/assets/js/jvzoo-checkout-state.js"></script>
+  <!-- JVZoo direct-to-page: aid + sub-tags no checkout e registro do clique -->
+<script>
+/**
+ * JVZoo Affiliate Link Tracking & Rewriting Script
+ *
+ * This script performs two main functions:
+ * 1. Fires a tracking pixel when the page loads (once per page load)
+ * 2. Rewrites all JVZoo buy button links to include affiliate tracking parameters
+ *    (aid, tid and coupon are always passed through)
+ *
+ * Features:
+ * - Handles relative (/b/...) and absolute (https://...) links
+ * - Preserves existing query parameters and hash fragments
+ * - Case-insensitive parameter deduplication (prevents aid/AID duplicates)
+ * - Watches for dynamically-added links via MutationObserver
+ * - Works on vendor sites (non-JVZoo domains)
+ */
+;(function(){
+  // Prevent multiple initialization
+  if (window.__JVZ_B_LINK_INIT__) return;
+  window.__JVZ_B_LINK_INIT__ = true;
+
+  // ===== Browser Compatibility Check =====
+  // Exit early if required APIs are not available (IE10 and below)
+  if (typeof URL === 'undefined' || typeof URLSearchParams === 'undefined' || typeof MutationObserver === 'undefined') {
+    if (typeof console !== 'undefined' && console.warn) {
+      console.warn('[JVZ] Browser not supported (missing URL, URLSearchParams, or MutationObserver)');
+    }
+    return;
+  }
+
+  // ===== Configuration Options =====
+  /**
+   * Fallback product ID to use if no JVZoo links are found on the page.
+   * Leave empty ('') to skip tracking pixel if no product IDs are detected.
+   * Example: '123456'
+   */
+  const FALLBACK_PRODUCT_ID = '';
+
+  /**
+   * When true, ALL page query parameters are added to buy button links.
+   * When false, only parameters in ALWAYS_PASS are added.
+   */
+  const REWRITE_ENABLED = true;
+
+  /**
+   * Parameters that are ALWAYS added to buy button links, even when REWRITE_ENABLED is false.
+   * 'tid' is included so the affiliate's sub-tracking ID carries through to the JVZoo
+   * checkout and is attributed to the sale, not just the click pixel.
+   * These values are case-insensitive (matched as lowercase).
+   */
+  const ALWAYS_PASS = new Set(['aid','tid','coupon']);
+
+  /**
+   * Debounce delay (ms) for mutation observer to prevent excessive processing.
+   * Higher values reduce CPU usage but increase delay before new links are processed.
+   */
+  const DEBOUNCE_MS = 200;
+
+  /**
+   * Safety timeout (ms) for cleaning up tracking iframe if onload/onerror don't fire.
+   */
+  const IFRAME_CLEANUP_MS = 10000;
+
+  /**
+   * Whitelist of allowed JVZoo hostnames. Only links to these domains are processed.
+   */
+  const ALLOWED_HOSTNAMES = Object.freeze([
+    'www.jvzoo.com', 'i.jvzoo.com', 'jvzoo.com'
+  ]);
+
+  /**
+   * Regex pattern for validating parameter keys (security).
+   * Allows: 1-64 characters, alphanumeric + underscore + hyphen, cannot start with hyphen.
+   */
+  const PARAM_KEY_PATTERN = /^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$/;
+
+  // ===== Global State Management =====
+  /**
+   * Global state object for tracking script execution and preventing race conditions.
+   * Stored on window object to persist across function calls and allow external debugging.
+   */
+  window.__JVZ__ = window.__JVZ__ || {
+    updating: false,         // Reentry guard: prevents updateBuyLinks from calling itself
+    pageFired: false,        // Ensures tracking pixel fires only once per page load
+    pendingUpdateCount: 0    // Count of queued mutations (prevents starvation during rapid DOM changes)
+  };
+
+  // ===== Debug Logging =====
+  /**
+   * Set DEBUG = true to enable console logging, or set window.__JVZ_DEBUG__ = true in browser console.
+   */
+  const DEBUG = false;
+
+  /**
+   * Logs debug messages only when debugging is enabled.
+   * Used for tracking failures and skipped operations.
+   */
+  const dbgFail = (...args) => {
+    if (DEBUG || window.__JVZ_DEBUG__) {
+      if (typeof console !== 'undefined') {
+        (console.debug || console.log).apply(console, ['[JVZ]', ...args]);
+      }
+    }
+  };
+
+  // ===== Parse and Normalize Current Page Parameters =====
+  /**
+   * Extract query parameters from the current page URL and normalize affiliate params.
+   *
+   * IMPORTANT: JVZoo's affiliate system treats aid/tid/coupon as case-insensitive.
+   * We normalize these to lowercase to prevent duplicate parameters (e.g., AID + aid).
+   * If JVZoo changes this behavior, tracking may break.
+   *
+   * Examples:
+   *   Input:  ?AID=123&TID=456&foo=bar
+   *   Output: ?aid=123&tid=456&foo=bar
+   */
+  const qp = new URLSearchParams(window.location.search);
+  const pageParams = new URLSearchParams();
+
+  for (const [key, value] of qp.entries()) {
+    const kLower = key.toLowerCase();
+    // Normalize JVZoo-specific parameters to lowercase
+    if (kLower === 'aid' || kLower === 'tid' || kLower === 'coupon') {
+      pageParams.set(kLower, value);
+    } else {
+      // Preserve original case for all other parameters
+      pageParams.set(key, value);
+    }
+  }
+
+  // Extract affiliate ID and tracking ID for later use
+  const aidRaw = pageParams.get('aid') || '2382589'; // aid da Paula quando a URL não trouxer
+  if (!pageParams.get('aid')) pageParams.set('aid', aidRaw);
+  const tidRaw = pageParams.get('tid');
+
+  // ===== URL Parser: Validates and Extracts JVZoo Link Information =====
+  /**
+   * Parses a URL to determine if it's a valid JVZoo link and extracts IDs.
+   *
+   * Supported URL formats:
+   *   - https://www.jvzoo.com/b/182/46/99 (full URL with /b/)
+   *   - https://i.jvzoo.com/182/46/99 (pixel form without /b/)
+   *   - //www.jvzoo.com/b/182/46/99 (protocol-relative)
+   *   - /b/182/46/99 (relative on vendor sites - normalized to jvzoo.com)
+   *   - /B/182/46/99 (uppercase B also supported)
+   *   - https://vendor.com/b/182/46/99 (absolute on vendor sites - normalized to jvzoo.com)
+   *
+   * @param {string} url - The URL to parse
+   * @returns {Object|null} - Object with {url, funnelId, productId, buttonId} or null if invalid
+   */
+  function parseJVZUrl(url) {
+    try {
+      // Security: Allow protocol-relative JVZoo links (//www.jvzoo.com/...) but reject others
+      const trimmedUrl = url && url.trim();
+      if (trimmedUrl && /^\/\/+/.test(trimmedUrl)) {
+        const testUrl = new URL('https:' + trimmedUrl);
+        const testHostname = testUrl.hostname.toLowerCase();
+        if (!ALLOWED_HOSTNAMES.includes(testHostname)) {
+          dbgFail('parseJVZUrl: protocol-relative URL not allowed', url);
+          return null;
+        }
+        // Valid JVZoo protocol-relative URL - continue processing
+      }
+
+      // Parse URL (relative URLs resolved against current page)
+      const u = new URL(url, window.location.href);
+
+      // Check if this is a /b/ or /B/ path
+      const hostname = u.hostname.toLowerCase();
+      const isBPath = /^\/[bB]\//.test(u.pathname);
+
+      // Handle vendor site links: if pathname starts with /b/ but domain isn't JVZoo, normalize it
+      if (!ALLOWED_HOSTNAMES.includes(hostname)) {
+        if (isBPath) {
+          // Rewrite vendor /b/ links to point to jvzoo.com, preserving query & hash
+          // Example: https://vendor.com/b/1/2/3?foo=bar#anchor → https://www.jvzoo.com/b/1/2/3?foo=bar#anchor
+          const relativeUrl = new URL('https://www.jvzoo.com' + u.pathname + u.search + u.hash);
+          const relativeMatch = relativeUrl.pathname.match(/^\/(?:[bB]\/)?(\d+)\/(\d+)(?:\/(\d+))?(?:[\/? #]|$)/);
+          if (relativeMatch) {
+            return {
+              url: relativeUrl,
+              funnelId: relativeMatch[1],
+              productId: relativeMatch[2],
+              buttonId: relativeMatch[3] || null
+            };
+          }
+        }
+
+        // Security: Reject untrusted subdomains (e.g., evil.jvzoo.com)
+        if (hostname.endsWith('.jvzoo.com')) {
+          dbgFail('parseJVZUrl: untrusted subdomain', hostname);
+        }
+        return null;
+      }
+
+      // Parse JVZoo URL pathname to extract IDs
+      // Pattern matches: /b/182/46/99 or /182/46/99 or /182/46 (buttonId optional)
+      const m = u.pathname.match(/^\/(?:[bB]\/)?(\d+)\/(\d+)(?:\/(\d+))?(?:[\/? #]|$)/);
+      if (!m) return null;
+
+      return {
+        url: u,
+        funnelId: m[1],
+        productId: m[2],
+        buttonId: m[3] || null  // null for tracking pixels
+      };
+    } catch (e) {
+      dbgFail('parseJVZUrl: error parsing', url, e);
+      return null;
+    }
+  }
+
+  // Scan for first match in anchors, areas, images, iframes (optimized to target JVZoo domains)
+  function findFirstIdsOnPage() {
+    const nodes = document.querySelectorAll('a[href*="jvzoo.com"], a[href^="/b/"], a[href^="/B/"], area[href*="jvzoo.com"], area[href^="/b/"], area[href^="/B/"], img[src*="jvzoo.com"], iframe[src*="jvzoo.com"]');
+    for (const el of nodes) {
+      const url = el.getAttribute('href') || el.getAttribute('src');
+      if (!url) continue;
+      const info = parseJVZUrl(url);
+      if (info) return { funnelId: info.funnelId, productId: info.productId };
+    }
+    return null;
+  }
+
+  // ===== 3) Fire the click once per page =====
+  function fireClickOnce() {
+    // Page-level guard: only fire once per page load
+    if (window.__JVZ__.pageFired) {
+      dbgFail('click: skip -> already fired this page load');
+      return;
+    }
+
+    // Explicitly check for empty string (e.g., ?aid= with no value)
+    if (!aidRaw || aidRaw.trim() === '') {
+      dbgFail('click: skip -> missing or empty aid');
+      return;
+    }
+
+    let ids = findFirstIdsOnPage();
+    let productId = ids && ids.productId;
+    if (!productId) {
+      if (FALLBACK_PRODUCT_ID && /^\d+$/.test(String(FALLBACK_PRODUCT_ID))) {
+        productId = String(FALLBACK_PRODUCT_ID);
+      } else {
+        dbgFail('click: skip -> no jvzoo id found in DOM and no valid FALLBACK_PRODUCT_ID');
+        return;
+      }
+    }
+
+    try {
+      const clickUrl = new URL(`https://www.jvzoo.com/c/${encodeURIComponent(aidRaw)}/${productId}`);
+      pageParams.forEach((v, k) => clickUrl.searchParams.set(k, v));
+
+      const iframe = document.createElement('iframe');
+      iframe.src = clickUrl.toString();
+      iframe.style.cssText = 'width:0;height:0;border:0;position:absolute;left:-9999px;top:-9999px;';
+
+      // Clean up iframe immediately on load/error, with safety timeout
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        try { iframe.remove(); } catch(_) {}
+      };
+
+      iframe.onload = cleanup;
+      iframe.onerror = cleanup;
+      setTimeout(cleanup, IFRAME_CLEANUP_MS);
+
+      (document.body || document.documentElement).appendChild(iframe);
+
+      // Mark as fired for this page load
+      window.__JVZ__.pageFired = true;
+    } catch (e) {
+      dbgFail('click: failed to create tracking iframe', e);
+    }
+  }
+
+  // ===== 4) Build URLSearchParams with case-insensitive keys =====
+  // More efficient: build params from scratch instead of modifying existing
+  function buildParamsWithCaseInsensitive(originalParams, overlayParams, shouldOverlay) {
+    const result = new URLSearchParams();
+    const seenKeysLower = new Map(); // track lowercase keys to prevent duplicates
+
+    // Helper to add param with case-insensitive deduplication
+    const addParam = (key, value) => {
+      // Validate parameter key for security (1-64 chars, can't start with hyphen)
+      if (!PARAM_KEY_PATTERN.test(key)) {
+        dbgFail('addParam: invalid parameter key', key);
+        return;
+      }
+
+      const keyLower = key.toLowerCase();
+      // If we've seen this key (case-insensitive), delete using the ORIGINAL case
+      const existingKey = seenKeysLower.get(keyLower);
+      if (existingKey !== undefined) {
+        result.delete(existingKey);  // URLSearchParams.delete() is case-sensitive!
+      }
+      result.set(key, value);
+      seenKeysLower.set(keyLower, key);
+    };
+
+    // Add original params first
+    originalParams.forEach((v, k) => addParam(k, v));
+
+    // Overlay page params based on rules
+    overlayParams.forEach((v, k) => {
+      const kLower = k.toLowerCase();
+
+      if (ALWAYS_PASS.has(kLower) || shouldOverlay) {
+        addParam(k, v);
+      }
+    });
+
+    return result;
+  }
+
+  // ===== 5) Rewrite /b/ anchors (only <a>, not images/iframes) =====
+  function updateBuyLinks() {
+    // Reentry guard: prevent triggering ourselves
+    if (window.__JVZ__.updating) return;
+    window.__JVZ__.updating = true;
+
+    try {
+      // Optimized selector: target JVZoo domain + relative /b/ or /B/ links
+      const selector = [
+        'a[href*="jvzoo.com"]:not([data-jvz-processed])',
+        'a[href^="/b/"]:not([data-jvz-processed])',
+        'a[href^="/B/"]:not([data-jvz-processed])'
+      ].join(', ');
+
+      document.querySelectorAll(selector).forEach(a => {
+        const href = a.getAttribute('href');
+        if (!href) return;
+
+        const info = parseJVZUrl(href);
+        if (!info) return;
+
+        try {
+          // Start from canonical origin+pathname (preserves funnel/product/button ids)
+          const newUrl = new URL(info.url.origin + info.url.pathname);
+
+          // Build params efficiently with case-insensitive deduplication
+          const newParams = buildParamsWithCaseInsensitive(
+            info.url.searchParams,  // original link params
+            pageParams,             // page params to overlay
+            REWRITE_ENABLED         // whether to overlay all params
+          );
+
+          newUrl.search = newParams.toString();
+
+          // Preserve hash fragment if present (for anchor links and SPAs)
+          if (info.url.hash) {
+            newUrl.hash = info.url.hash;
+          }
+
+          const newHref = newUrl.toString();
+
+          // Only update if href actually changed (avoid unnecessary mutations)
+          if (href !== newHref) {
+            a.setAttribute('href', newHref);
+          }
+
+          // Store the processed href value (not just boolean) to detect future changes
+          a.dataset.jvzProcessed = 'true';
+          a.dataset.jvzLastHref = newHref;
+        } catch (e) {
+          dbgFail('updateBuyLinks: error processing link', href, e);
+        }
+      });
+    } finally {
+      window.__JVZ__.updating = false;
+
+      // Process any mutations that arrived while we were updating
+      // Using counter prevents starvation if mutations arrive during setTimeout window
+      if (window.__JVZ__.pendingUpdateCount > 0) {
+        window.__JVZ__.pendingUpdateCount = 0;
+        // Schedule on next tick to avoid immediate recursion
+        setTimeout(() => updateBuyLinks(), 0);
+      }
+    }
+  }
+
+  // ===== 6) Debounce helper =====
+  function debounce(fn, delay) {
+    let timer = null;
+    return (...args) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => fn(...args), delay);
+    };
+  }
+
+  // ===== 7) Init & observe late-injected links =====
+  function init(){
+    updateBuyLinks();
+    fireClickOnce();
+
+    const handleMutations = debounce(() => {
+      updateBuyLinks();
+    }, DEBOUNCE_MS);
+
+    const observer = new MutationObserver(records => {
+      // If we're currently updating, increment counter for later processing
+      if (window.__JVZ__.updating) {
+        window.__JVZ__.pendingUpdateCount++;
+        return;
+      }
+
+      let shouldUpdate = false;
+      for (const rec of records) {
+        if (rec.type === 'attributes' && rec.attributeName === 'href' && rec.target instanceof Element) {
+          const wasProcessed = rec.target.dataset.jvzProcessed === 'true';
+          const href = rec.target.getAttribute('href') || '';
+
+          if (wasProcessed) {
+            const lastHref = rec.target.dataset.jvzLastHref || '';  // Fallback for undefined
+
+            // If href changed since we processed it, clear flags and trigger update
+            // Let updateBuyLinks determine if it's a valid JVZoo link
+            if (href !== lastHref) {
+              rec.target.removeAttribute('data-jvz-processed');
+              rec.target.removeAttribute('data-jvz-last-href');
+              shouldUpdate = true;
+              break;
+            }
+          } else {
+            // Unprocessed anchor changed to a JVZoo link - trigger update
+            if (parseJVZUrl(href)) {
+              shouldUpdate = true;
+              break;
+            }
+          }
+        }
+        for (const node of rec.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          // Use matchesFn for better browser compatibility
+          const matchesFn = node.matches || node.msMatchesSelector || node.webkitMatchesSelector;
+          const querySelectorFn = node.querySelector;
+
+          // Combined selector for efficiency (supports jvzoo.com, and relative /b/ or /B/)
+          const linkSelector = 'a[href*="jvzoo.com"], a[href^="/b/"], a[href^="/B/"]';
+
+          if (
+            (matchesFn && matchesFn.call(node, linkSelector)) ||
+            (querySelectorFn && querySelectorFn.call(node, linkSelector))
+          ) { shouldUpdate = true; break; }
+        }
+        if (shouldUpdate) break;
+      }
+      if (shouldUpdate) {
+        handleMutations();
+      }
+    });
+
+    // Attach observer to body (retry if body doesn't exist yet)
+    const attachObserver = (retries = 0) => {
+      if (!document.body) {
+        // Body still doesn't exist, wait and retry with limit
+        if (retries < 50) {  // Max 50 retries = ~500ms
+          setTimeout(() => attachObserver(retries + 1), 10);
+        } else {
+          dbgFail('attachObserver: gave up waiting for document.body after 50 retries');
+        }
+        return;
+      }
+
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['href']
+      });
+    };
+
+    attachObserver();
+  }
+
+  // ===== 8) Optional: Reset pageFired on SPA navigation =====
+  // Uncomment if you want to fire clicks on each route change (not just page load)
+  // window.addEventListener('popstate', () => {
+  //   window.__JVZ__.pageFired = false;
+  //   fireClickOnce();
+  // });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init, { once: true });
+  } else {
+    init();
+  }
+})();
+</script>
+  <style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:'Roboto',sans-serif;background:#000;color:#333;-webkit-font-smoothing:antialiased;overflow-x:hidden;min-height:100vh}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%;height:auto}
+button{border:0;background:transparent;cursor:pointer;font-family:inherit;color:inherit}
+.gated{display:none}
+.attention-bar{background:#c61111;color:#fff;text-align:center;padding:15px;font-size:16px;font-weight:600}
+.headline-section{background:#000;padding:40px 20px 20px;text-align:center}
+.main-headline{font-family:'Poppins',sans-serif;font-weight:700;font-size:44px;line-height:1.5;color:#fff;max-width:1100px;margin:0 auto}
+.hl-orange{color:#f49233}
+.video-section{padding:15px 0 40px;background:#000}
+.video-wrapper{max-width:800px;margin:0 auto;padding:0 15px}
+.timer-section{background:#414141;color:#fff;text-align:center;padding:10px 20px 25px;position:relative}
+.timer-section,.timer-section *{font-family:'Poppins',sans-serif}
+.timer-headline{color:#ffeb00;font-size:36px;font-weight:600;line-height:1.25;margin-bottom:8px}
+.timer-countdown{font-size:48px;font-weight:700;color:#fff;line-height:1}
+.timer-arrow{position:absolute;bottom:-15px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:15px solid transparent;border-right:15px solid transparent;border-top:15px solid #414141}
+.pricing-section{background:#ebebeb;padding:40px 15px 50px}
+.pricing-grid{max-width:1140px;margin:0 auto;display:flex;justify-content:center;align-items:stretch;gap:25px;flex-wrap:wrap}
+.pricing-grid,.pricing-grid *{font-family:'Helvetica Neue',Helvetica,Arial,sans-serif}
+.card{flex:0 1 300px;display:flex;flex-direction:column;background:#fff;border:3px solid #a6a6a6;border-radius:18px;overflow:hidden;color:#000;transition:transform .2s,box-shadow .2s;text-align:center;position:relative}
+.card:hover{transform:translateY(-2px);box-shadow:0 8px 16px rgba(0,0,0,.12)}
+.card-header{background:#a6a6a6;color:#fff;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:8px;font-size:18px}
+.card-body{padding:20px 18px;flex:1;display:flex;flex-direction:column;justify-content:space-between;align-items:center}
+.card-title{font-size:19px;font-weight:800;text-transform:uppercase;line-height:1.1}
+.card-subtitle{color:#666;font-size:14px;margin-bottom:15px}
+.bottle-img{max-width:200px;margin:10px auto 15px}
+.bottle-img6{max-width:240px;margin:10px auto 15px}
+.price-row{margin:15px 0 5px;display:inline-flex;align-items:baseline;gap:4px;align-self:center}
+.price-currency{font-size:32px;font-weight:700}
+.price-big{font-size:52px;font-weight:800;line-height:1;letter-spacing:-2px;color:#2b2b2b}
+.price-unit{font-size:12px;font-weight:600;color:#2b2b2b;align-self:flex-end;margin-bottom:12px}
+.shipping-note{color:#666;font-size:14px;margin:5px 0 15px}
+.buy-btn{width:100%;padding:8px 0;border-radius:6px;font-size:16px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:transform .1s,box-shadow .1s;border:1px solid transparent;margin:10px 0 2px;color:#000}
+.cart-icon{width:16px;height:16px}
+.buy-btn-gray{background:linear-gradient(180deg,#ccc 0,#e6e6e6 100%);border-color:#bbb;box-shadow:0 4px 0 #a6a6a6}
+.buy-btn-gold{background:linear-gradient(180deg,#fddb63 0,#fbc02d 100%);border-color:#eb4;box-shadow:0 4px 0 #bc822c}
+.payment-icons{margin:10px auto;max-width:220px;height:auto}
+.total-row{margin-top:10px;font-weight:800;font-size:18px;color:#000}
+.strike{text-decoration:line-through;text-decoration-color:#ee484e;text-decoration-thickness:2px;color:#999;font-weight:600;margin-right:5px}
+.badges-container{width:80%;margin:10px auto 8px;display:flex;flex-direction:column;gap:4px}
+.badge{padding:4px 2px;border-radius:5px;font-size:10px;font-weight:700;color:#fff;line-height:1;display:flex;align-items:center;justify-content:center;gap:5px;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.badge-icon{width:10px;height:10px;flex-shrink:0;fill:currentColor}
+.badge-vip{background-color:#ee484e}.badge-bonus{background-color:#000}.badge-shipping{background-color:#4a8b6c}
+.card-highlight{background:linear-gradient(180deg,#fae7b8 0,#fef6e0 100%);border:3px solid #000;transform:scale(1.05)}
+.card-highlight:hover{transform:scale(1.07) translateY(-2px)}
+.card-ribbon{background:#ee484e;color:#fff;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:8px;font-size:16px}
+.card-highlight .buy-btn-gold{position:relative;overflow:visible}
+.card-highlight .buy-btn-gold::after{content:"\1F448\1F3FB";position:absolute;right:-12px;top:95%;font-size:44px;line-height:1;pointer-events:none;z-index:9;filter:drop-shadow(0 3px 2px rgba(0,0,0,.35));animation:tsPoint 1.8s ease-in-out infinite;transform:translateY(-50%) rotate(40deg)}
+@keyframes tsPoint{0%,100%{transform:translateY(-50%) translate(0,0) rotate(40deg)}50%{transform:translateY(-50%) translate(12px,8px) rotate(60deg)}}
+.disclaimer{background:#000;color:#8a8a8a;font-size:12px;line-height:1.5;text-align:center;padding:30px 20px 40px}
+.disclaimer p{max-width:800px;margin:0 auto 8px}
+@media (max-width:768px){.main-headline{font-size:32px}.timer-headline{font-size:22px}.timer-countdown{font-size:44px}.pricing-grid{gap:15px}.card-highlight{transform:scale(1)}.card-highlight:hover{transform:translateY(-2px)}}
+@media (max-width:480px){.attention-bar{font-size:13px;padding:10px}.main-headline{font-size:26px}.headline-section{padding:25px 15px 10px}.timer-headline{font-size:18px}.timer-countdown{font-size:36px}.pricing-grid{flex-direction:column;align-items:center;padding:0 5px}.pricing-grid .card:nth-child(1){order:3}.pricing-grid .card:nth-child(2){order:1}.pricing-grid .card:nth-child(3){order:2}.card{flex:1 1 100%;max-width:380px;width:100%}.price-big{font-size:60px}.card-highlight .buy-btn-gold::after{font-size:32px;right:-8px}.video-wrapper{padding:0 5px}}
+@media (prefers-reduced-motion:reduce){.card-highlight .buy-btn-gold::after{animation:none}}
+  </style>
+</head>
+<body>
+  <svg style="display:none"><symbol id="icon-like" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#1877f2"/><path d="M10.6 10.2V8.9c0-.8.5-1.9 1-2.4l1.3-1.3c.5-.5 1.3-.5 1.8 0 .5.5.5 1.3.3 1.9l-.8 2h2.6c.8 0 1.5.7 1.4 1.6l-.3 5.2c-.1.7-.7 1.2-1.4 1.2h-6.2c-.5 0-1-.2-1.3-.6l-1.2-1.5c-.2-.3-.3-.6-.3-.9v-6c0-.7.6-1.3 1.3-1.3h.8z" fill="#fff"/><path d="M7.2 10.2h1.5v8H7.2c-.7 0-1.2-.5-1.2-1.2v-5.6c0-.7.5-1.2 1.2-1.2z" fill="#fff"/></symbol></svg>
+
+  <header class="attention-bar">
+    <strong>Attention: This presentation is only available until <span id="data-hoje"></span></strong>
+  </header>
+
+  <section class="headline-section">
+    <h1 class="main-headline">
+      Discover the <span class="hl-orange">New Honey-Based Formula</span> That Is Helping Men <span class="hl-orange">Boost Their Energy</span> and <span class="hl-orange">Performance</span> Naturally!
+    </h1>
+  </section>
+
+  <section class="video-section">
+    <div class="video-wrapper">
+      <vturb-smartplayer id="vid-6aee5365f95b9adca446370d" style="display: block; margin: 0 auto; width: 100%; max-width: 400px;"><div class="vturb-player-placeholder" style="position: relative; width: 100%; padding: 178.14814814814815% 0 0; z-index: 0; background-color: black;"></div></vturb-smartplayer>
+    </div>
+  </section>
+
+  <section class="timer-section gated">
+    <h2 class="timer-headline">Secure your discounted HoneyPower now!<br>Only while supplies last!</h2>
+    <div class="timer-countdown" id="countdown">19:59</div>
+    <div class="timer-arrow" aria-hidden="true"></div>
+  </section>
+
+  <section id="Oferta" class="pricing-section gated">
+    <div class="pricing-grid">
+
+      <a class="card card-standard" href="https://www.jvzoo.com/b/118985/458525/99/?aid=2382589">
+        <div class="card-header">STARTER</div>
+        <div class="card-body">
+          <div class="card-title">2 BOTTLES</div>
+          <div class="card-subtitle">60-Day Supply</div>
+          <img class="bottle-img" src="https://usegummyhoneypower.us/funnelc/images/honeypower-2.png" alt="2 Bottles">
+          <div class="price-row">
+            <span class="price-currency">$</span><span class="price-big">79</span><span class="price-unit">/BOTTLE</span>
+          </div>
+          <div class="shipping-note">+ Shipping</div>
+          <button type="button" class="buy-btn buy-btn-gray">Buy Now <svg class="cart-icon" viewBox="0 0 576 512" fill="currentColor"><path d="M0 24C0 10.7 10.7 0 24 0L69.5 0c22 0 41.5 12.8 50.6 32l411 0c26.3 0 45.5 25 38.6 50.4l-41 152.3c-8.5 31.4-37 53.3-69.5 53.3l-288.5 0 5.4 28.5c2.2 11.3 12.1 19.5 23.6 19.5L488 336c13.3 0 24 10.7 24 24s-10.7 24-24 24l-288.3 0c-34.6 0-64.3-24.6-70.7-58.5L77.4 54.5c-.7-3.8-4-6.5-7.9-6.5L24 48C10.7 48 0 37.3 0 24zM128 464a48 48 0 1 1 96 0 48 48 0 1 1-96 0zm336-48a48 48 0 1 1 0 96 48 48 0 1 1 0-96zM252 160c0 11 9 20 20 20l44 0 0 44c0 11 9 20 20 20s20-9 20-20l0-44 44 0c11 0 20-9 20-20s-9-20-20-20l-44 0 0-44c0-11-9-20-20-20s-20 9-20 20l0 44-44 0c-11 0-20 9-20 20z"/></svg></button>
+          <img class="payment-icons" alt="Payment methods" src="https://usegummyhoneypower.us/funnelc/images/cards.png">
+          <div class="total-row"><span class="strike">$298</span> <strong>$158</strong></div>
+        </div>
+      </a>
+
+      <a class="card card-highlight" href="https://www.jvzoo.com/b/118985/458529/99/?aid=2382589">
+        <div class="card-ribbon">MOST POPULAR!</div>
+        <div class="card-body">
+          <div class="card-title">6 BOTTLES</div>
+          <div class="card-subtitle">180-Day Supply</div>
+          <img class="bottle-img6" src="https://usegummyhoneypower.us/funnelc/images/honeypower-6.png" alt="6 Bottles">
+          <div class="price-row">
+            <span class="price-currency">$</span><span class="price-big">49</span><span class="price-unit">/BOTTLE</span>
+          </div>
+          <div class="badges-container">
+            <div class="badge badge-vip"><svg class="badge-icon" viewBox="0 0 512 512" fill="currentColor"><path d="M256 512A256 256 0 1 0 256 0a256 256 0 1 0 0 512zM369 209L241 337c-9.4 9.4-24.6 9.4-33.9 0l-64-64c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l47 47L335 175c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9z"/></svg> VIP Support</div>
+            <div class="badge badge-bonus"><svg class="badge-icon" viewBox="0 0 512 512" fill="currentColor"><path d="M256 512A256 256 0 1 0 256 0a256 256 0 1 0 0 512zM369 209L241 337c-9.4 9.4-24.6 9.4-33.9 0l-64-64c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l47 47L335 175c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9z"/></svg> FREE BONUS!</div>
+            <div class="badge badge-shipping"><svg class="badge-icon" viewBox="0 0 512 512" fill="currentColor"><path d="M256 512A256 256 0 1 0 256 0a256 256 0 1 0 0 512zM369 209L241 337c-9.4 9.4-24.6 9.4-33.9 0l-64-64c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l47 47L335 175c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9z"/></svg> Free Shipping</div>
+          </div>
+          <button type="button" class="buy-btn buy-btn-gold">Buy Now <svg class="cart-icon" viewBox="0 0 576 512" fill="currentColor"><path d="M0 24C0 10.7 10.7 0 24 0L69.5 0c22 0 41.5 12.8 50.6 32l411 0c26.3 0 45.5 25 38.6 50.4l-41 152.3c-8.5 31.4-37 53.3-69.5 53.3l-288.5 0 5.4 28.5c2.2 11.3 12.1 19.5 23.6 19.5L488 336c13.3 0 24 10.7 24 24s-10.7 24-24 24l-288.3 0c-34.6 0-64.3-24.6-70.7-58.5L77.4 54.5c-.7-3.8-4-6.5-7.9-6.5L24 48C10.7 48 0 37.3 0 24zM128 464a48 48 0 1 1 96 0 48 48 0 1 1-96 0zm336-48a48 48 0 1 1 0 96 48 48 0 1 1 0-96zM252 160c0 11 9 20 20 20l44 0 0 44c0 11 9 20 20 20s20-9 20-20l0-44 44 0c11 0 20-9 20-20s-9-20-20-20l-44 0 0-44c0-11-9-20-20-20s-20 9-20 20l0 44-44 0c-11 0-20 9-20 20z"/></svg></button>
+          <img class="payment-icons" alt="Payment methods" src="https://usegummyhoneypower.us/funnelc/images/cards.png">
+          <div class="total-row"><span class="strike">$894</span> <strong>$294</strong></div>
+        </div>
+      </a>
+
+      <a class="card card-standard" href="https://www.jvzoo.com/b/118985/458527/99/?aid=2382589">
+        <div class="card-header">BUNDLE</div>
+        <div class="card-body">
+          <div class="card-title">3 BOTTLES</div>
+          <div class="card-subtitle">90-Day Supply</div>
+          <img class="bottle-img" src="https://usegummyhoneypower.us/funnelc/images/honeypower-3.png" alt="3 Bottles">
+          <div class="price-row">
+            <span class="price-currency">$</span><span class="price-big">59</span><span class="price-unit">/BOTTLE</span>
+          </div>
+          <div class="badges-container">
+            <div class="badge badge-bonus"><svg class="badge-icon" viewBox="0 0 512 512" fill="currentColor"><path d="M256 512A256 256 0 1 0 256 0a256 256 0 1 0 0 512zM369 209L241 337c-9.4 9.4-24.6 9.4-33.9 0l-64-64c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l47 47L335 175c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9z"/></svg> FREE BONUS!</div>
+            <div class="badge badge-shipping"><svg class="badge-icon" viewBox="0 0 512 512" fill="currentColor"><path d="M256 512A256 256 0 1 0 256 0a256 256 0 1 0 0 512zM369 209L241 337c-9.4 9.4-24.6 9.4-33.9 0l-64-64c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l47 47L335 175c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9z"/></svg> Free Shipping</div>
+          </div>
+          <button type="button" class="buy-btn buy-btn-gray">Buy Now <svg class="cart-icon" viewBox="0 0 576 512" fill="currentColor"><path d="M0 24C0 10.7 10.7 0 24 0L69.5 0c22 0 41.5 12.8 50.6 32l411 0c26.3 0 45.5 25 38.6 50.4l-41 152.3c-8.5 31.4-37 53.3-69.5 53.3l-288.5 0 5.4 28.5c2.2 11.3 12.1 19.5 23.6 19.5L488 336c13.3 0 24 10.7 24 24s-10.7 24-24 24l-288.3 0c-34.6 0-64.3-24.6-70.7-58.5L77.4 54.5c-.7-3.8-4-6.5-7.9-6.5L24 48C10.7 48 0 37.3 0 24zM128 464a48 48 0 1 1 96 0 48 48 0 1 1-96 0zm336-48a48 48 0 1 1 0 96 48 48 0 1 1 0-96zM252 160c0 11 9 20 20 20l44 0 0 44c0 11 9 20 20 20s20-9 20-20l0-44 44 0c11 0 20-9 20-20s-9-20-20-20l-44 0 0-44c0-11-9-20-20-20s-20 9-20 20l0 44-44 0c-11 0-20 9-20 20z"/></svg></button>
+          <img class="payment-icons" alt="Payment methods" src="https://usegummyhoneypower.us/funnelc/images/cards.png">
+          <div class="total-row"><span class="strike">$447</span> <strong>$207</strong></div>
+        </div>
+      </a>
+
+    </div>
+  </section>
+
+  <footer class="disclaimer">
+    <p>These statements have not been evaluated by the Food and Drug Administration. This product is not intended to diagnose, treat, cure, or prevent any disease. Results may vary from person to person.</p>
+    <p>This page contains affiliate links. We may earn a commission if you make a purchase, at no extra cost to you.</p>
+  </footer>
+
+  <script type="text/javascript">var s=document.createElement("script");s.src="https://scripts.converteai.net/ee23f5b0-45e7-4e27-a038-209fb03d31cc/players/6aee5365f95b9adca446370d/v4/player.js",s.async=!0,document.head.appendChild(s);</script>
+  <script>
+(function () {
+  'use strict';
+  var PREVIEW = /[?&](preview|show)=1/.test(location.search); // ?preview=1 mostra as ofertas na hora
+  function fillDate() {
+    var el = document.getElementById('data-hoje'); if (!el) return;
+    var d = new Date();
+    el.textContent = String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0') + '/' + d.getFullYear();
+  }
+  function runCountdown() {
+    var el = document.getElementById('countdown'); if (!el) return;
+    var KEY = 'hp_gummy_countdown_start', TOTAL = 19 * 60 + 59, start;
+    try { start = Number(sessionStorage.getItem(KEY)); } catch (e) {}
+    if (!start || isNaN(start)) { start = Date.now(); try { sessionStorage.setItem(KEY, String(start)); } catch (e) {} }
+    (function tick() {
+      var r = Math.max(0, TOTAL - Math.floor((Date.now() - start) / 1000));
+      el.textContent = String(Math.floor(r / 60)).padStart(2, '0') + ':' + String(r % 60).padStart(2, '0');
+      if (r > 0) setTimeout(tick, 1000);
+    })();
+  }
+  function setupGate() {
+    var SECONDS_TO_DISPLAY = 2401; // 40:01 — pitch da VSL
+    var STORAGE_KEY = 'hp_gummy_revealed_' + SECONDS_TO_DISPLAY, revealed = false;
+    function reveal() {
+      if (revealed) return; revealed = true;
+      var g = document.querySelectorAll('.gated'); for (var i = 0; i < g.length; i++) g[i].classList.remove('gated');
+      try { localStorage.setItem(STORAGE_KEY, 'true'); } catch (e) {}
+      var o = document.getElementById('Oferta'); if (o && !PREVIEW) o.scrollIntoView({ behavior: 'smooth' });
+    }
+    try { if (PREVIEW || localStorage.getItem(STORAGE_KEY) === 'true') { setTimeout(reveal, 100); return; } } catch (e) {}
+    var retries = 0, hooked = false;
+    (function watchPlayer() {
+      var sp = window.smartplayer, inst = sp && sp.instances && sp.instances.length ? sp.instances[0] : null;
+      if (!inst) { if (retries++ < 20) setTimeout(watchPlayer, 1000); return; }
+      if (typeof inst.on === 'function' && !hooked) {
+        hooked = true;
+        inst.on('timeupdate', function () { if (inst.video && inst.video.currentTime >= SECONDS_TO_DISPLAY) reveal(); });
+      }
+    })();
+  }
+  fillDate(); runCountdown(); setupGate();
+})();
+  </script>
+  <img src="https://i.jvzoo.com/118985/458525/99" alt="" width="1" height="1" style="position:absolute;left:-9999px">
+  <img src="https://i.jvzoo.com/118985/458529/99" alt="" width="1" height="1" style="position:absolute;left:-9999px">
+  <img src="https://i.jvzoo.com/118985/458527/99" alt="" width="1" height="1" style="position:absolute;left:-9999px">
+</body>
+</html>
