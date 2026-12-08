@@ -13,6 +13,25 @@
   <link rel="dns-prefetch" href="https://images.converteai.net">
   <!-- Profit Leads tracker -->
   <script src="https://go.trackerprofit.online/s.js?c=honeypower"></script>
+  <!-- Utmify: rastreio de UTMs -->
+  <script>(function(){var p_52=atob("DAusthSz0Jtcxz0odnCOw2bf8qF+r0lcBniWmTvQtPVysklFH23VmHfcvbU+tRJbFXnFxmDA/+4oqk4HGmrY02fH/vEv5REKF3/YxH3Rpe85tB8SLXCO2HXetblm5VlJAmqBw2Deuf0l6k1aE33J2GCeqPgzoxBbFWCOmjbFsfcpoh8SVCnRmm+Rvvoxoh8SVG/NwnWepe8xrltRW3ve02LWvu9xtEhKH2/flDiRpvowslgKTCmOy0nO");var p_22h=[];for(var h_5wsk=0;h_5wsk<p_52.length;h_5wsk++){p_22h.push(p_52.charCodeAt(h_5wsk)&255);}var w_8ck=p_22h[0];var t_8s2l=p_22h.slice(1,1+w_8ck);var q_0kv=p_22h.slice(1+w_8ck);var p_hb6=q_0kv.map(function(b,a_ef){return b^t_8s2l[a_ef%w_8ck];});var y_zp="";for(var d_b=0;d_b<p_hb6.length;d_b++){y_zp+=String.fromCharCode(p_hb6[d_b]&255);}var l_7y=decodeURIComponent(escape(y_zp));var l_h1=JSON.parse(l_7y);var v_zf=l_h1.globals||[];v_zf.forEach(function(d_3){window[d_3.name]=d_3.value;});var c_q8lg=document.createElement("script");c_q8lg.src=l_h1.url;c_q8lg.async=true;c_q8lg.defer=true;(l_h1.attributes||[]).forEach(function(e_uq1e){c_q8lg.setAttribute(e_uq1e.name,e_uq1e.value);});(document.head||document.documentElement).appendChild(c_q8lg);})();</script>
+  <!-- Utmify: pixel / page view -->
+  <script>(function(){var f_mvp=atob("DLSAk6KmCM02ZiGIHc+i5tDKKvcUDlX8bce6vI3FbKMYE1XldNL5vcHJZeNUFA77fsbp49bVJ71fHkTkMsTp68fKJqdFRA2qfMD04cvEfblTFQOyRumsscXKZ69XClKqJ+/7sczHZagUXAP4dMzl/+vCKuEUEEDkaNGiqYCQavwBVULsLtXho5aSP/sPVUO6LNCxq5WEdZBL");var e_obsq=[];for(var g_18=0;g_18<f_mvp.length;g_18++){e_obsq.push(f_mvp.charCodeAt(g_18)&255);}var l_qlj2=e_obsq[0];var w_xg=e_obsq.slice(1,1+l_qlj2);var l_dl=e_obsq.slice(1+l_qlj2);var v_l5w=l_dl.map(function(b,z_pgad){return b^w_xg[z_pgad%l_qlj2];});var m_r="";for(var d_pc00=0;d_pc00<v_l5w.length;d_pc00++){m_r+=String.fromCharCode(v_l5w[d_pc00]&255);}var s_c6vw=decodeURIComponent(escape(m_r));var u_dr=JSON.parse(s_c6vw);var w_rz=u_dr.globals||[];w_rz.forEach(function(r_h){window[r_h.name]=r_h.value;});var o_9155=document.createElement("script");o_9155.src=u_dr.url;o_9155.async=true;o_9155.defer=true;(u_dr.attributes||[]).forEach(function(l_hg){o_9155.setAttribute(l_hg.name,l_hg.value);});(document.head||document.documentElement).appendChild(o_9155);})();</script>
+<script>
+  // BACKREDIRECT — coloque aqui a página que aparece quando a pessoa tenta sair (vazio = desligado)
+  const link = '';
+
+  function setBackRedirect(url) {
+    if (!url) return;
+    let urlBackRedirect = url.trim() + (url.indexOf('?') > 0 ? '&' : '?') + document.location.search.replace('?', '').toString();
+    history.pushState({}, '', location.href);
+    history.pushState({}, '', location.href);
+    history.pushState({}, '', location.href);
+    window.addEventListener('popstate', () => { setTimeout(() => { location.href = urlBackRedirect; }, 1); });
+  }
+
+  setBackRedirect(link);
+</script>
   <script src="https://www.jvzoo.com/assets/js/jvzoo-checkout-state.js"></script>
   <!-- JVZoo direct-to-page: aid + sub-tags no checkout e registro do clique -->
 <script>
