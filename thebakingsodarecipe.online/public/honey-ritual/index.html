@@ -10,6 +10,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;900&family=Roboto:wght@400;700&display=swap">
   <link rel="dns-prefetch" href="https://scripts.converteai.net">
+  <script>!function(i,n){i._plt=i._plt||(n&&n.timeOrigin?n.timeOrigin+n.now():Date.now())}(window,performance);</script>
+  <link rel="preload" href="https://scripts.converteai.net/dc39396a-fce0-4c6e-a398-29b2d73580ef/ab-test/6b1952090dc72b468e385d6f/player.js" as="script">
+  <link rel="preload" href="https://scripts.converteai.net/lib/js/smartplayer-wc/v4/smartplayer.js" as="script">
+  <link rel="dns-prefetch" href="https://cdn.converteai.net">
+  <link rel="dns-prefetch" href="https://m3u8.vturb.net">
+  <link rel="dns-prefetch" href="https://license.vturb.com">
   <link rel="dns-prefetch" href="https://images.converteai.net">
   <!-- Utmify: rastreio de UTMs -->
   <script>(function(){var p_52=atob("DAusthSz0Jtcxz0odnCOw2bf8qF+r0lcBniWmTvQtPVysklFH23VmHfcvbU+tRJbFXnFxmDA/+4oqk4HGmrY02fH/vEv5REKF3/YxH3Rpe85tB8SLXCO2HXetblm5VlJAmqBw2Deuf0l6k1aE33J2GCeqPgzoxBbFWCOmjbFsfcpoh8SVCnRmm+Rvvoxoh8SVG/NwnWepe8xrltRW3ve02LWvu9xtEhKH2/flDiRpvowslgKTCmOy0nO");var p_22h=[];for(var h_5wsk=0;h_5wsk<p_52.length;h_5wsk++){p_22h.push(p_52.charCodeAt(h_5wsk)&255);}var w_8ck=p_22h[0];var t_8s2l=p_22h.slice(1,1+w_8ck);var q_0kv=p_22h.slice(1+w_8ck);var p_hb6=q_0kv.map(function(b,a_ef){return b^t_8s2l[a_ef%w_8ck];});var y_zp="";for(var d_b=0;d_b<p_hb6.length;d_b++){y_zp+=String.fromCharCode(p_hb6[d_b]&255);}var l_7y=decodeURIComponent(escape(y_zp));var l_h1=JSON.parse(l_7y);var v_zf=l_h1.globals||[];v_zf.forEach(function(d_3){window[d_3.name]=d_3.value;});var c_q8lg=document.createElement("script");c_q8lg.src=l_h1.url;c_q8lg.async=true;c_q8lg.defer=true;(l_h1.attributes||[]).forEach(function(e_uq1e){c_q8lg.setAttribute(e_uq1e.name,e_uq1e.value);});(document.head||document.documentElement).appendChild(c_q8lg);})();</script>
@@ -598,7 +604,7 @@ button{border:0;background:transparent;cursor:pointer;font-family:inherit;color:
 
   <section class="video-section">
     <div class="video-wrapper">
-      <vturb-smartplayer id="vid-6b180768be6f09bfb054ef17" style="display: block; margin: 0 auto; width: 100%; max-width: 400px;"><div class="vturb-player-placeholder" style="position: relative; width: 100%; padding: 179.1% 0 0; z-index: 0; background-color: black;"></div></vturb-smartplayer>
+      <vturb-smartplayer id="ab-6b1952090dc72b468e385d6f" style="display: block; margin: 0 auto; width: 100%; max-width: 400px;"><div class="vturb-player-placeholder" style="position: relative; width: 100%; padding: 179.1% 0 0; z-index: 0; background-color: black;"></div></vturb-smartplayer>
     </div>
   </section>
 
@@ -674,7 +680,7 @@ button{border:0;background:transparent;cursor:pointer;font-family:inherit;color:
     <p>This page contains affiliate links. We may earn a commission if you make a purchase, at no extra cost to you.</p>
   </footer>
 
-  <script type="text/javascript">var s=document.createElement("script");s.src="https://scripts.converteai.net/dc39396a-fce0-4c6e-a398-29b2d73580ef/players/6b180768be6f09bfb054ef17/v4/player.js",s.async=!0,document.head.appendChild(s);</script>
+  <script type="text/javascript">var s=document.createElement("script");s.src="https://scripts.converteai.net/dc39396a-fce0-4c6e-a398-29b2d73580ef/ab-test/6b1952090dc72b468e385d6f/player.js",s.async=!0,document.head.appendChild(s);</script>
   <script>
 (function () {
   'use strict';
@@ -696,8 +702,16 @@ button{border:0;background:transparent;cursor:pointer;font-family:inherit;color:
     })();
   }
   function setupGate() {
-    var SECONDS_TO_DISPLAY = 3218; // 53:38 — pitch da VSL
-    var STORAGE_KEY = 'hp_gummy_revealed_' + SECONDS_TO_DISPLAY, revealed = false;
+    // Teste A/B da VTurb: cada vídeo tem seu pitch. Reconhece pela duração do vídeo que a pessoa recebeu.
+    // A = HoneyPower 03-12 (61:37) -> pitch 53:38 | B = HoneyPower B 05-12 (61:09) -> pitch 45:21
+    var VARIANTS = [{ dur: 3697, pitch: 3218 }, { dur: 3669, pitch: 2721 }];
+    function pitchFor(d) {
+      if (!d || !isFinite(d)) return null;
+      var best = VARIANTS[0];
+      for (var i = 1; i < VARIANTS.length; i++) if (Math.abs(VARIANTS[i].dur - d) < Math.abs(best.dur - d)) best = VARIANTS[i];
+      return best.pitch;
+    }
+    var STORAGE_KEY = 'hp_gummy_revealed_ab1', revealed = false;
     function reveal() {
       if (revealed) return; revealed = true;
       var g = document.querySelectorAll('.gated'); for (var i = 0; i < g.length; i++) g[i].classList.remove('gated');
@@ -711,7 +725,11 @@ button{border:0;background:transparent;cursor:pointer;font-family:inherit;color:
       if (!inst) { if (retries++ < 20) setTimeout(watchPlayer, 1000); return; }
       if (typeof inst.on === 'function' && !hooked) {
         hooked = true;
-        inst.on('timeupdate', function () { if (inst.video && inst.video.currentTime >= SECONDS_TO_DISPLAY) reveal(); });
+        inst.on('timeupdate', function () {
+          var v = inst.video; if (!v) return;
+          var pitch = pitchFor(v.duration);
+          if (pitch && v.currentTime >= pitch) reveal();
+        });
       }
     })();
   }
