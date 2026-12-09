@@ -705,7 +705,12 @@ button{border:0;background:transparent;cursor:pointer;font-family:inherit;color:
     // Teste A/B da VTurb: cada vídeo tem seu pitch. Reconhece pela duração do vídeo que a pessoa recebeu.
     // A = HoneyPower 03-12 (61:37) -> pitch 53:38 | B = HoneyPower B 05-12 (61:09) -> pitch 45:21
     var VARIANTS = [{ dur: 3697, pitch: 3218 }, { dur: 3669, pitch: 2721 }];
+    // A VTurb troca o id do player pelo do vídeo sorteado (vid-<id>): esse é o jeito mais seguro de saber qual é
+    var BY_ID = { '6b180768be6f09bfb054ef17': 3218, '6b195210be6f09bfb055cef1': 3218, '6b194eda430564be7ad83dc6': 2721 };
     function pitchFor(d) {
+      var el = document.querySelector('vturb-smartplayer[id^="vid-"]');
+      var id = el && el.id.slice(4);
+      if (id && BY_ID[id]) return BY_ID[id];
       if (!d || !isFinite(d)) return null;
       var best = VARIANTS[0];
       for (var i = 1; i < VARIANTS.length; i++) if (Math.abs(VARIANTS[i].dur - d) < Math.abs(best.dur - d)) best = VARIANTS[i];
